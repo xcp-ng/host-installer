@@ -181,6 +181,7 @@ def getRepoSequence(ans, repos):
 
 def getFinalisationSequence(ans):
     seq = [
+        Task(importYumAndRpmGpgKeys, A(ans, 'mounts'), []),
         Task(scripts.run_scripts, lambda a: ['packages-installed',  a['mounts']['root']], []),
         Task(writeResolvConf, A(ans, 'mounts', 'manual-hostname', 'manual-nameservers'), []),
         Task(writeMachineID, A(ans, 'mounts'), []),
@@ -1709,6 +1710,43 @@ def isSWRAIDSyncd(primary_disk):
         logger.log("Failed to check if SWRAID device is sync'd due to: " + str(ex))
         return False
 
+def importYumAndRpmGpgKeys(mounts):
+    # Python script that uses yum functions to import the GPG key for our repositories
+    import_yum_keys = """#!/bin/env python3
+import dnf
+
+class KeyImport(dnf.callback.KeyImport):
+    def _confirm(self, id, userid, fingerprint, url, timestamp):
+        print("Import key %s (%s) from %s for repository %s" % (id, userid, url, repo.id))
+        return True
+
+base = dnf.Base()
+base.read_all_repos()
+
+for repo in base.repos.values():
+    if repo.id.startswith('xcp-ng'):
+        repo._set_key_import(KeyImport())
+        # keys are only imported when fetching the cache, make sure we have to
+        repo._repo.expire()
+        # only enabled repos are considered by update_cache (runtime-only setting,
+        # does not get written to repo files)
+        repo.enable()
+
+# updating cache is when the keys are installed for the repos, for repo_gpgcheck
+base.update_cache()
+"""
+    internal_tmp_filepath = '/tmp/import_yum_keys.py'
+    external_tmp_filepath = mounts['root'] + internal_tmp_filepath
+    with open(external_tmp_filepath, 'w') as f:
+        f.write(import_yum_keys)
+    # bind mount /dev, necessary for NSS initialization without which RPM won't work
+    util.bindMount('/dev', "%s/dev" % mounts['root'])
+    try:
+        util.runCmd2(['chroot', mounts['root'], 'python', internal_tmp_filepath])
+        util.runCmd2(['chroot', mounts['root'], 'rpmkeys', '--import', '/etc/pki/rpm-gpg/RPM-GPG-KEY-xcpng9'])
+    finally:
+        util.umount("%s/dev" % mounts['root'])
+        os.unlink(external_tmp_filepath)
 
 ################################################################################
 # OTHER HELPERS
