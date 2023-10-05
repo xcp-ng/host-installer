@@ -820,6 +820,7 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 # installation, from 10% to 90%
                 progress_callback(10 + int((count * 80.0) / total))
 
+        gpg_error_message = None
         while True:
             try:
                 line = p.stdout.readline()
@@ -849,6 +850,29 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 m = progressLineV5.match(line)
                 total = 0
                 updateInstallProgress(m)
+
+            if line.find(' in import_key_to_pubring') >= 0:
+                gpg_error_message = "Signature key import failed"
+            # add any other instance of uncaught GpgmeError before this like
+            elif line.find('gpgme.GpgmeError: ') >= 0:
+                gpg_error_message = "Cryptography-related yum crash"
+            elif re.search("Couldn't open file [^ ]*/repodata/repomd.xml.asc", line):
+                # would otherwise be mistaken for "pubring import" !?
+                gpg_error_message = "No signature on repository metadata"
+            elif line.find('repomd.xml signature could not be verified') >= 0:
+                gpg_error_message = "Repository signature verification failure"
+            else:
+                match = re.search("Public key for ([^ ]*.rpm) is not installed", line)
+                if match:
+                    gpg_error_message = "Missing key for %s" % (match.group(1),)
+                match = re.search("Package ([^ ]*.rpm) is not signed", line)
+                if match:
+                    gpg_error_message = "Package not signed: %s" % (match.group(1),)
+                match = re.search(r" ([^ ]*): \[Errno [0-9]*\] No more mirrors to try", line)
+                if match:
+                    # rpm not found or corrupted/re-signed/etc
+                    gpg_error_rpm_not_found = match.group(1)
+                    gpg_error_message = "Cannot find valid rpm for %s" % (match.group(1),)
         rv = p.wait()
 
         if rv:
@@ -856,7 +880,9 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 logger.log("DNF exited with %d" % rv)
             else:
                 logger.log("DNF killed by signal: %s" % (signal.strsignal(-rv),))
-            raise ErrorInstallingPackage("Error installing packages")
+            if gpg_error_message is None:
+                gpg_error_message = "Error installing packages"
+            raise ErrorInstallingPackage(gpg_error_message)
 
         shutil.rmtree(os.path.join(mounts['root'], cachedir), ignore_errors=True)
 
