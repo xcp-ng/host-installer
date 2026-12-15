@@ -968,13 +968,13 @@ class GPTPartitionTool(PartitionToolBase):
             self.waitForDeviceNodes()
             return {}
 
-        matchWarning   = re.compile('Found invalid GPT and valid MBR; converting MBR to GPT format.')
-        matchHeader    = re.compile('Number\s+Start \(sector\)\s+End \(sector\)\s+Size\s+Code\s+Name')
-        matchPartition = re.compile('^\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+\s+\w+)\s+([0-9A-F]{4})(\s+(.*))?$') # num start end sz typecode name
-        matchActive    = re.compile('.*\(legacy BIOS bootable\)')
-        matchHidden    = re.compile('.*\(hidden\)')
-        matchId        = re.compile('^Partition GUID code: ([0-9A-F\-]+) ')
-        matchPartUUID  = re.compile('^Partition unique GUID: ([0-9A-F\-]+)$')
+        matchWarning   = re.compile(r'Found invalid GPT and valid MBR; converting MBR to GPT format.')
+        matchHeader    = re.compile(r'Number\s+Start \(sector\)\s+End \(sector\)\s+Size\s+Code\s+Name')
+        matchPartition = re.compile(r'^\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+\s+\w+)\s+([0-9A-F]{4})(\s+(.*))?$') # num start end sz typecode name
+        matchActive    = re.compile(r'.*\(legacy BIOS bootable\)')
+        matchHidden    = re.compile(r'.*\(hidden\)')
+        matchId        = re.compile(r'^Partition GUID code: ([0-9A-F\-]+) ')
+        matchPartUUID  = re.compile(r'^Partition unique GUID: ([0-9A-F\-]+)$')
         partitions = {}
         lines = out.split('\n')
         gotHeader = False
