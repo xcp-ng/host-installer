@@ -434,7 +434,7 @@ def getHumanDiskName(disk):
         name = getMdDeviceName(disk)
         # mdadm may append an _ followed by a number (e.g. d0_0) to prevent
         # name collisions. Strip it if necessary.
-        name = re.match("([^_]*)(_\d+)?$", name).group(1)
+        name = re.match(r"([^_]*)(_\d+)?$", name).group(1)
         return 'RAID: %s(%s)' % (name, ','.join(dev[5:] for dev in getDeviceSlaves(disk)))
 
     if disk.startswith('/dev/disk/by-id/'):
