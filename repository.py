@@ -97,6 +97,7 @@ installonlypkgs=
 distroverpkg=xenserver-release
 reposdir=/tmp/repos
 history_record=false
+skip_missing_names_on_install=0
 """ % cachedir
 
 def _quoteDnfString(s):
@@ -245,6 +246,8 @@ class MainYumRepository(YumRepositoryWithInfo):
         super(MainYumRepository, self).__init__(accessor)
         self._identifier = MAIN_REPOSITORY_NAME
         self.keyfiles = []
+        self._repo_gpg_check = True
+        self._gpg_check = True
 
         def get_name_version(config_parser, section, name_key, vesion_key):
             name, version = None, None
@@ -315,10 +318,10 @@ class MainYumRepository(YumRepositoryWithInfo):
                 outfh = open(key_path, "wb")
                 outfh.write(infh.read())
                 return """
-gpgcheck=1
-repo_gpgcheck=1
+gpgcheck=%s
+repo_gpgcheck=%s
 gpgkey=file://%s
-""" % (key_path)
+""" % (int(self._gpg_check), int(self._repo_gpg_check), key_path)
             finally:
                 if infh:
                     infh.close()
@@ -354,6 +357,13 @@ gpgkey=file://%s
             branding['product-build'] = self._build_number
         return branding
 
+    def setRepoGpgCheck(self, value):
+        logger.log("%s: setRepoGpgCheck(%s)" % (self, value))
+        self._repo_gpg_check = value
+
+    def setGpgCheck(self, value):
+        logger.log("%s: setGpgCheck(%s)" % (self, value))
+        self._gpg_check = value
 
 class UpdateYumRepository(YumRepositoryWithInfo):
     """Represents a Yum repository containing packages and associated meta data for an update."""
@@ -820,6 +830,7 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 # installation, from 10% to 90%
                 progress_callback(10 + int((count * 80.0) / total))
 
+        gpg_error_message = None
         while True:
             try:
                 line = p.stdout.readline()
@@ -849,6 +860,29 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 m = progressLineV5.match(line)
                 total = 0
                 updateInstallProgress(m)
+
+            if line.find(' in import_key_to_pubring') >= 0:
+                gpg_error_message = "Signature key import failed"
+            # add any other instance of uncaught GpgmeError before this like
+            elif line.find('gpgme.GpgmeError: ') >= 0:
+                gpg_error_message = "Cryptography-related yum crash"
+            elif re.search("Couldn't open file [^ ]*/repodata/repomd.xml.asc", line):
+                # would otherwise be mistaken for "pubring import" !?
+                gpg_error_message = "No signature on repository metadata"
+            elif line.find('repomd.xml signature could not be verified') >= 0:
+                gpg_error_message = "Repository signature verification failure"
+            else:
+                match = re.search("Public key for ([^ ]*.rpm) is not installed", line)
+                if match:
+                    gpg_error_message = "Missing key for %s" % (match.group(1),)
+                match = re.search("Package ([^ ]*.rpm) is not signed", line)
+                if match:
+                    gpg_error_message = "Package not signed: %s" % (match.group(1),)
+                match = re.search(r" ([^ ]*): \[Errno [0-9]*\] No more mirrors to try", line)
+                if match:
+                    # rpm not found or corrupted/re-signed/etc
+                    gpg_error_rpm_not_found = match.group(1)
+                    gpg_error_message = "Cannot find valid rpm for %s" % (match.group(1),)
         rv = p.wait()
 
         if rv:
@@ -856,13 +890,16 @@ def installFromYum(targets, mounts, progress_callback, cachedir):
                 logger.log("DNF exited with %d" % rv)
             else:
                 logger.log("DNF killed by signal: %s" % (signal.strsignal(-rv),))
-            raise ErrorInstallingPackage("Error installing packages")
+            if gpg_error_message is None:
+                gpg_error_message = "Error installing packages"
+            raise ErrorInstallingPackage(gpg_error_message)
 
         shutil.rmtree(os.path.join(mounts['root'], cachedir), ignore_errors=True)
 
-def installFromRepos(progress_callback, repos, mounts):
+def installFromRepos(progress_callback, repos, mounts, kernel_alt):
     """Install from a stacked set of repositories"""
 
+    logger.log("installFromRepos, kernel_alt=%s" % (kernel_alt,))
     cachedir = "var/cache/yum/installer"
     for repo in repos:
         repo._accessor.start()
@@ -895,6 +932,8 @@ baseurl=%s
             if repo._targets:
                 targets += repo._targets
         targets = list(set(targets))
+        if kernel_alt:
+            targets.append('kernel-alt')
 
         installFromYum(targets, mounts, progress_callback, cachedir)
         repos[0].enableInitrdCreation()

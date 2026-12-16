@@ -58,7 +58,8 @@ install:
 	    $(DESTDIR)/etc/modprobe.d \
 	    $(DESTDIR)/etc/modules-load.d \
 	    $(DESTDIR)/etc/dracut.conf.d \
-	    $(DESTDIR)/etc/systemd/system/systemd-udevd.d
+	    $(DESTDIR)/etc/systemd/system/systemd-udevd.d \
+	    $(DESTDIR)/etc/systemd/system.conf.d
 
 	$(INSTALL) -m644 startup/functions $(DESTDIR)/$(INSTALLER_DIR)
 	$(INSTALL) -m644 startup/bnx2x.conf $(DESTDIR)/etc/modprobe.d/
@@ -67,6 +68,7 @@ install:
 	$(INSTALL) -m644 startup/iscsi-modules $(DESTDIR)/etc/modules-load.d/iscsi.conf
 	$(INSTALL) -m755 startup/preinit startup/S05ramdisk $(DESTDIR)/$(INSTALLER_DIR)/
 	$(INSTALL) -m644 startup/systemd-udevd_depmod.conf $(DESTDIR)/etc/systemd/system/systemd-udevd.d/installer.conf
+	$(INSTALL) -m644 startup/systemd-installer.conf $(DESTDIR)/etc/systemd/system.conf.d/installer.conf
 
  # Generate a multipath configuration from the installed copy, removing
  # the blacklist and blacklist_exception sections.

@@ -139,19 +139,19 @@ def valid_hostname(x, emptyValid=False, fqdn=False):
     if emptyValid and x == '':
         return True
     if fqdn:
-        return re.match('^[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?)*$', x) is not None
+        return re.match(r'^[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?)*$', x) is not None
     else:
-        return re.match('^[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?$', x) is not None
+        return re.match(r'^[a-zA-Z0-9]([-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?$', x) is not None
 
 def valid_vlan(vlan):
-    if not re.match('^\d+$', vlan):
+    if not re.match(r'^\d+$', vlan):
         return False
     if int(vlan)<1 or int(vlan)>=4095:
         return False
     return True
 
 def valid_ip_addr(addr):
-    if not re.match('^\d+\.\d+\.\d+\.\d+$', addr):
+    if not re.match(r'^\d+\.\d+\.\d+\.\d+$', addr):
         return False
     els = addr.split('.')
     if len(els) != 4:
